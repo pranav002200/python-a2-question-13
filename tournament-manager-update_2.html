@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tournament Fixture and Score Manager</title>
+<meta name="claude:search" content="A college sports tournament manager. Register teams, generate a round-robin fixture list (handles odd team counts with byes), record scores, and see a live league table with wins, draws, losses, points and tie-breaks. Blocks duplicate and incomplete results, keeps an audit trail of corrections, and runs automated fixture checks. Similar to a league table or fixture planner.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#eef2f1;--panel:#fff;--ink:#14282b;--mute:#5d7074;--line:#cfdad8;--acc:#1f5fbf;--acc-ink:#fff;--hi:#f2c230;--bad:#b3261e;--ok:#1d7a46;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1b1d;--panel:#16282b;--ink:#e6efee;--mute:#92a8ab;--line:#2b4246;--acc:#6aa2ff;--acc-ink:#0b1a2e;--bad:#ff8a80;--ok:#6fd49a}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1b1d;--panel:#16282b;--ink:#e6efee;--mute:#92a8ab;--line:#2b4246;--acc:#6aa2ff;--acc-ink:#0b1a2e;--bad:#ff8a80;--ok:#6fd49a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 Barlow,system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:20px 16px 48px}
+h1,h2{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;margin:0;letter-spacing:.01em}
+h1{font-size:34px}h2{font-size:22px;margin-bottom:10px}
+.sub{color:var(--mute);margin:2px 0 18px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 10px}
+input[type=text]{flex:1;min-width:160px}
+input.sc{width:56px;text-align:center;padding:6px 4px}
+input:disabled{opacity:.6}
+button{font:600 14px Barlow,sans-serif;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;padding:7px 12px;cursor:pointer}
+button.p{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--hi);outline-offset:1px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.chip{border:1px solid var(--line);border-radius:999px;padding:3px 6px 3px 12px;display:inline-flex;gap:4px;align-items:center}
+.chip button{border:0;padding:0 6px;background:none;color:var(--mute);font-size:16px}
+.msg{margin-top:10px;padding:8px 12px;border-radius:6px;border-left:4px solid var(--bad);background:var(--bg);color:var(--bad)}
+.msg.ok{border-color:var(--ok);color:var(--ok)}
+.msg:empty{display:none}
+.rd{margin:14px 0 6px;font:700 17px "Barlow Condensed",sans-serif;color:var(--mute)}
+.fx{display:grid;grid-template-columns:1fr auto 1fr auto;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
+.fx .h{text-align:right}.fx .st{font-size:13px;min-width:120px}
+.rec{color:var(--ok)}.bye{color:var(--mute);font-size:13px}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:640px}
+th,td{padding:7px 8px;text-align:center;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--mute);font-size:13px}
+td.n,th.n{text-align:left}
+td.rk{font:700 18px "Barlow Condensed",sans-serif;width:44px}
+tr.lead td{background:color-mix(in srgb,var(--hi) 22%,transparent)}
+td.pts{font-weight:700}.why{font-size:12px;color:var(--mute);text-align:left}
+.empty{color:var(--mute)}
+.tb{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.tb li{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+.tb li.off{opacity:.55}
+.tb .no{font:700 18px "Barlow Condensed",sans-serif;width:22px}
+.tb .nm{flex:1}.tb button{padding:2px 9px}.tb button:disabled{opacity:.35;cursor:default}
+.flow{margin:10px 0 0;font-weight:600}
+.struct{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 12px;margin-top:10px;font-size:13px;color:var(--mute)}
+.struct strong{color:var(--ink)}
+.checks ul{list-style:none;margin:6px 0 0;padding:0}.checks li{padding:1px 0}
+.pass{color:var(--ok)}.fail{color:var(--bad)}
+.aud{min-width:760px}.aud td{font-size:13px;vertical-align:top}.aud td.n{text-align:left}
+tr.a-rejected td{color:var(--bad)}tr.a-corrected td{background:color-mix(in srgb,var(--hi) 22%,transparent)}
+input.why{width:150px;font-size:13px}
+.fx.byerow{opacity:.75}.fx.byerow .st{color:var(--mute)}
+.qe{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+@media(max-width:560px){.fx{grid-template-columns:1fr auto 1fr}.fx .st{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<main>
+<h1>Tournament fixtures and standings</h1>
+<p class="sub">Add teams, generate the round-robin, enter scores, and the table ranks itself.</p>
+
+<section>
+<h2>1. Teams</h2>
+<div class="row"><input type="text" id="tn" placeholder="Team name" maxlength="30" aria-label="Team name"><button class="p" data-a="add">Add team</button><button data-a="demo">Load demo (5 teams)</button></div>
+<div class="chips" id="chips"></div>
+<div class="msg" id="m1" role="alert"></div>
+</section>
+
+<section>
+<h2>2. Fixtures and results</h2>
+<div class="row">
+<label><input type="checkbox" id="dbl"> Home and away (double round-robin)</label>
+<button class="p" data-a="gen">Generate fixtures</button><button data-a="chk">Re-run fixture checks</button><button data-a="selftest">Self-test generator (2 to 16 teams)</button><button data-a="reset">Reset all</button>
+</div>
+<div class="msg" id="m2" role="alert"></div>
+<div class="struct" id="struct" hidden></div>
+<div class="struct checks" id="checks" hidden></div>
+<div class="struct checks" id="selftest" hidden></div>
+<div class="qe" id="qe" hidden><strong>Quick entry by teams</strong>
+<div class="row" style="margin-top:6px"><select id="qh" aria-label="Home team"></select><input class="sc" id="qhs" inputmode="numeric" aria-label="Home score"> – <input class="sc" id="qas" inputmode="numeric" aria-label="Away score"><select id="qa" aria-label="Away team"></select><button class="p" data-a="quick">Record result</button></div></div>
+<div id="fix"><p class="empty">No fixtures yet. Register at least 2 teams, then generate.</p></div>
+</section>
+
+<section>
+<h2>3. Standings</h2>
+<div class="row"><label for="win">Points for a win</label><select id="win"><option>3</option><option>2</option></select></div>
+<p class="flow" id="flow"></p>
+<ol class="tb" id="tbo" aria-label="Tie-break order, highest priority first"></ol>
+<div class="tw" id="tbl"></div>
+<p class="sub" style="margin:10px 0 0">Draw = 1 point, loss = 0. Tick a tie-break to use it and use the arrows to change its priority. Teams level on every enabled criterion share a rank (shown with =). Head-to-head is recomputed among only the teams still tied: whenever it splits a group, each smaller group is re-ranked using just the matches among its own members.</p>
+</section>
+
+<section>
+<h2>4. Audit trail</h2>
+<p class="sub" style="margin:0 0 10px">Append-only. Standings always use each match’s current score. This log keeps every earlier score, the reason for each correction, and what it did to the rankings.</p>
+<div class="tw" id="audit"></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const S={teams:[],fx:[],byes:{},edit:{},draft:{},audit:[],checks:[],brk:0,double:false,tb:[{k:'h2h',on:true},{k:'gd',on:true},{k:'gf',on:true}]};
+const CN={h2h:'Head-to-head',gd:'Goal difference',gf:'Goals scored'};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const say=(id,t,ok)=>{const e=$(id);e.textContent=t||'';e.className='msg'+(ok?' ok':'')};
+const norm=s=>s.trim().replace(/\s+/g,' ');
+
+function addTeam(raw){
+  const n=norm(raw);
+  if(!n) return 'Enter a team name.';
+  if(S.teams.some(t=>t.toLowerCase()===n.toLowerCase())) return '“'+n+'” is already registered. Team names must be unique.';
+  if(S.fx.length) return 'Fixtures are already generated. Reset to change the team list.';
+  S.teams.push(n);return '';
+}
+function buildFixtures(teams,dbl){
+  // Circle method: last slot fixed, the rest rotate. De Werra's venue rule gives the minimum breaks.
+  const list=teams.slice();if(list.length%2)list.push(null);   // null = bye slot
+  const n=list.length,m=n-1,leg=[];
+  for(let r=0;r<m;r++){
+    const rd=[r%2===0?[list[n-1],list[r]]:[list[r],list[n-1]]];
+    for(let k=1;k<n/2;k++){const a=list[(r+k)%m],b=list[((r-k)%m+m)%m];rd.push(k%2?[a,b]:[b,a])}
+    leg.push(rd);
+  }
+  const flip=rd=>rd.map(([h,a])=>[a,h]);
+  const pk=p=>p[0]<p[1]?p[0]+'\u0001'+p[1]:p[1]+'\u0001'+p[0];
+  const real=rd=>rd.filter(p=>p[0]&&p[1]);
+  const b2b=rs=>rs.some((rd,i)=>i&&real(rd).some(p=>real(rs[i-1]).some(q=>pk(p)===pk(q))));
+  const brk=rs=>{const last={};let c=0;rs.forEach(rd=>real(rd).forEach(([h,a])=>{if(last[h]===1)c++;if(last[a]===0)c++;last[h]=1;last[a]=0}));return c};
+  const runMax=rs=>{const last={},run={};let mx=1;rs.forEach(rd=>real(rd).forEach(([h,a])=>{
+    run[h]=last[h]===1?run[h]+1:1;run[a]=last[a]===0?run[a]+1:1;last[h]=1;last[a]=0;mx=Math.max(mx,run[h],run[a])}));return mx};
+  let rounds=leg;
+  if(dbl){  // leg 2 = venues swapped; pick the round order with fewest breaks and no back-to-back rematch
+    let best=null;
+    [false,true].forEach(rev=>{for(let s=0;s<m;s++){
+      const idx=[...Array(m)].map((_,i)=>(s+i)%m);if(rev)idx.reverse();
+      const cand=leg.concat(idx.map(i=>flip(leg[i])));
+      if(m>1&&b2b(cand))continue;
+      const sc=brk(cand)+(runMax(cand)>2?1000:0);if(!best||sc<best.sc)best={sc,cand};
+    }});
+    rounds=best?best.cand:leg.concat(leg.map(flip));
+  }
+  const fx=[],byes={};
+  rounds.forEach((rd,ri)=>rd.forEach(([h,a],i)=>{
+    if(!h||!a)byes[ri+1]=h||a;
+    else fx.push({id:'r'+(ri+1)+'-'+i,round:ri+1,home:h,away:a,hs:null,as:null});
+  }));
+  return{fx,byes,brk:brk(rounds)};
+}
+function checkFixtures(fx,teams,byes,dbl){
+  const C=[],add=(ok,label,detail)=>C.push({ok:!!ok,label,detail:detail||''});
+  const n=teams.length,legs=dbl?2:1,odd=n%2===1,rpl=(odd?n+1:n)-1,per=Math.floor(n/2);
+  const key=(a,b)=>a<b?a+'\u0001'+b:b+'\u0001'+a;
+  add(new Set(fx.map(f=>f.id)).size===fx.length,'Every fixture has a unique id');
+  add(fx.every(f=>f.home!==f.away),'No team plays itself');
+  add(fx.every(f=>teams.includes(f.home)&&teams.includes(f.away)),'Every fixture uses registered teams');
+  const pc={};fx.forEach(f=>{const k=key(f.home,f.away);pc[k]=(pc[k]||0)+1});
+  const badPairs=[];
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const c=pc[key(teams[i],teams[j])]||0;if(c!==legs)badPairs.push(teams[i]+' v '+teams[j]+' x'+c)}
+  add(!badPairs.length&&Object.keys(pc).length===n*(n-1)/2,'Each pair meets exactly '+(dbl?'twice':'once'),badPairs.slice(0,3).join(', '));
+  if(dbl){const oc={};fx.forEach(f=>{const k=f.home+'\u0001'+f.away;oc[k]=(oc[k]||0)+1});
+    add(Object.keys(oc).length===n*(n-1)&&Object.values(oc).every(v=>v===1),'Every team hosts every other team exactly once');}
+  const rounds={};fx.forEach(f=>(rounds[f.round]=rounds[f.round]||[]).push(f));
+  const twice=[];
+  Object.entries(rounds).forEach(([r,l])=>{const seen={};l.forEach(f=>[f.home,f.away].forEach(t=>{if(seen[t])twice.push(t+' in round '+r);seen[t]=1}))});
+  add(!twice.length,'No team plays twice in the same round',twice.slice(0,3).join(', '));
+  add(Object.keys(rounds).length===rpl*legs&&Object.values(rounds).every(l=>l.length===per),'Round structure: '+rpl*legs+' rounds of '+per+' match'+(per===1?'':'es'));
+  const cnt={};fx.forEach(f=>{cnt[f.home]=(cnt[f.home]||0)+1;cnt[f.away]=(cnt[f.away]||0)+1});
+  add(teams.every(t=>cnt[t]===(n-1)*legs),'Every team plays '+(n-1)*legs+' matches');
+  const bc={};Object.values(byes).forEach(t=>bc[t]=(bc[t]||0)+1);
+  add(odd?teams.every(t=>bc[t]===legs)&&Object.keys(byes).length===rpl*legs:!Object.keys(byes).length,odd?'Every team rests exactly '+legs+' time'+(legs>1?'s':'')+' (bye)':'No byes needed (even team count)');
+  const ha={};teams.forEach(t=>ha[t]=0);fx.forEach(f=>{ha[f.home]++;ha[f.away]--});
+  const gap=Math.max(0,...teams.map(t=>Math.abs(ha[t])));
+  add(dbl?gap===0:gap<=1,dbl?'Home and away games are equal for every team':'Home and away games differ by at most 1 for every team','largest gap '+gap);
+  const seq={};teams.forEach(t=>seq[t]=[]);
+  fx.slice().sort((a,b)=>a.round-b.round).forEach(f=>{seq[f.home].push(1);seq[f.away].push(0)});
+  let brk=0,run=1;
+  teams.forEach(t=>{let r=1;seq[t].forEach((v,i)=>{if(i&&v===seq[t][i-1]){brk++;r++}else r=1;run=Math.max(run,r)})});
+  const minB=!dbl&&!odd&&n>2?n-2:null;
+  add(run<=2&&(minB===null||brk<=minB),'Venues are balanced: no 3 home or 3 away games in a row','longest run '+run+', venue breaks '+brk+(minB!==null?' (minimum possible '+minB+')':''));
+  if(dbl&&rpl>1){const ks=r=>(rounds[r]||[]).map(f=>key(f.home,f.away));let rm=0;
+    for(let r=2;r<=rpl*2;r++){const prev=ks(r-1);if(ks(r).some(k=>prev.includes(k)))rm++}
+    add(!rm,'No pair meets in two consecutive rounds',rm?rm+' back-to-back rematch(es)':'');}
+  return C;
+}
+function genFixtures(double){
+  if(S.teams.length<2) return 'Register at least 2 teams first.';
+  if(S.fx.length) return 'Fixtures already exist. Reset all to start a new tournament.';
+  const b=buildFixtures(S.teams,double);
+  S.fx=b.fx;S.byes=b.byes;S.brk=b.brk;S.double=double;S.edit={};S.draft={};
+  S.checks=checkFixtures(S.fx,S.teams,S.byes,double);
+  const ok=S.checks.filter(c=>c.ok).length;
+  logA({act:'Generated',match:'All fixtures',detail:S.fx.length+' matches in '+Math.max(...S.fx.map(f=>f.round))+' rounds'+(double?', home and away':'')+'; '+ok+' of '+S.checks.length+' checks passed'});
+  return '';
+}
+function logA(o){S.audit.push(Object.assign({n:S.audit.length+1,at:new Date().toLocaleString()},o))}
+function rankMap(){const m={};standings().forEach(r=>m[r.t]=r.rank);return m}
+function rankDelta(a,b){return Object.keys(b).filter(t=>a[t]!==b[t]).map(t=>t+' '+a[t]+'→'+b[t]).join(', ')}
+function saveResult(id,h,a,why){
+  const f=S.fx.find(x=>x.id===id),lbl=f?f.home+' v '+f.away:'(no such fixture)';
+  const rej=m=>{logA({act:'Rejected',match:lbl,detail:m});return m};
+  if(!f) return rej('No such fixture. Scores can only be entered for matches in the fixture list.');
+  if(!S.teams.includes(f.home)||!S.teams.includes(f.away)) return rej('No such fixture. One of these teams is not registered.');
+  if(f.home===f.away) return rej('A team cannot play itself.');
+  const fix=f.hs!==null;
+  if(fix&&!S.edit[id]) return rej('A result for this match is already recorded. Use Correct to change it.');
+  if(h===''&&a==='') return rej('Enter both scores before saving.');
+  if(h===''||a==='') return rej('Incomplete result: enter a score for both teams.');
+  if(!/^\d+$/.test(h)||!/^\d+$/.test(a)) return rej('Scores must be whole numbers, 0 or higher.');
+  why=(why||'').trim();
+  if(fix&&!why) return rej('Enter a reason for the correction. Every correction is kept in the audit trail.');
+  if(fix&&f.hs===+h&&f.as===+a) return rej('The score is unchanged, so there is nothing to correct.');
+  const before=rankMap(),old=fix?f.hs+'–'+f.as:'';
+  f.hs=+h;f.as=+a;delete S.edit[id];delete S.draft[id];
+  logA({act:fix?'Corrected':'Recorded',match:lbl,detail:(fix?old+' → ':'')+f.hs+'–'+f.as,reason:fix?why:'',effect:rankDelta(before,rankMap())||'No rank change'});
+  return '';
+}
+function quickResult(h,a,hs,sc){
+  const rej=m=>{logA({act:'Rejected',match:(h||'?')+' v '+(a||'?'),detail:m});return m};
+  if(!S.fx.length) return rej('Generate fixtures first. There are no matches to record a score for.');
+  if(!h||!a) return rej('Pick both teams.');
+  if(h===a) return rej('A team cannot play itself.');
+  const f=S.fx.find(x=>x.home===h&&x.away===a);
+  if(!f){const r=S.fx.find(x=>x.home===a&&x.away===h);
+    return rej('No such fixture: '+h+' v '+a+' is not in the fixture list.'+(r?' It is listed as '+a+' v '+h+' (round '+r.round+').':''));}
+  return saveResult(f.id,hs,sc,'');
+}
+function runSelfTest(){
+  const fails=[];let total=0,lists=0;
+  for(let n=2;n<=16;n++)[false,true].forEach(dbl=>{
+    const teams=[...Array(n)].map((_,i)=>'Team '+(i+1)),b=buildFixtures(teams,dbl),c=checkFixtures(b.fx,teams,b.byes,dbl);
+    lists++;total+=c.length;
+    c.filter(x=>!x.ok).forEach(x=>fails.push(n+' teams'+(dbl?', home and away':'')+': '+x.label+(x.detail?' ('+x.detail+')':'')));
+  });
+  const M=(h,a,x,y)=>({home:h,away:a,hs:x,as:y});
+  const sc=[M('A','B',0,0),M('A','C',1,3),M('A','D',0,1),M('A','E',3,0),M('B','C',2,0),M('B','D',0,1),M('B','E',0,2),M('C','D',0,1),M('C','E',0,0),M('D','E',2,0)];
+  const ord=rankTeams(['A','B','C','D','E'],sc,['h2h','gd','gf'],3).map(r=>r.t).join('');
+  total++;if(ord!=='DABCE')fails.push('Recursive head-to-head: expected D A B C E, got '+ord.split('').join(' '));
+  const cyc=rankTeams(['A','B','C'],[M('A','B',1,0),M('B','C',1,0),M('C','A',1,0)],['h2h','gd','gf'],3);
+  total++;if(!cyc.every(r=>r.rank===1))fails.push('Teams level on every criterion should share rank 1');
+  return{total,lists,fails};
+}
+function renderChecks(){
+  const el=$('checks');if(!S.fx.length){el.hidden=true;return}
+  const c=S.checks,ok=c.filter(x=>x.ok).length;el.hidden=false;
+  el.innerHTML='<strong>Fixture checks: '+ok+' of '+c.length+' passed</strong><ul>'+c.map(x=>'<li class="'+(x.ok?'pass':'fail')+'">'+(x.ok?'✓ ':'✗ ')+esc(x.label)+(x.detail?' <span class="bye">'+esc(x.detail)+'</span>':'')+'</li>').join('')+'</ul>';
+}
+function renderAudit(){
+  const el=$('audit');
+  if(!S.audit.length){el.innerHTML='<p class="empty">Nothing logged yet. Generated fixtures, recorded results, corrections and rejected submissions appear here, newest first.</p>';return}
+  el.innerHTML='<table class="aud"><thead><tr><th>#</th><th>Time</th><th class="n">Action</th><th class="n">Match</th><th class="n">Detail</th><th class="n">Reason</th><th class="n">Standings effect</th></tr></thead><tbody>'
+   +S.audit.slice().reverse().map(e=>'<tr class="a-'+e.act.toLowerCase()+'"><td>'+e.n+'</td><td>'+esc(e.at)+'</td><td class="n">'+e.act+'</td><td class="n">'+esc(e.match||'')+'</td><td class="n">'+esc(e.detail||'')+'</td><td class="n">'+esc(e.reason||'')+'</td><td class="n">'+esc(e.effect||'')+'</td></tr>').join('')+'</tbody></table>';
+}
+function renderTb(){
+  const on=S.tb.filter(x=>x.on);
+  $('flow').textContent='Ranking order: Points'+on.map(x=>' → '+CN[x.k]).join('')+(on.length?'':' (no tie-breaks, so equal points share a rank)');
+  $('tbo').innerHTML=S.tb.map((x,i)=>'<li class="'+(x.on?'':'off')+'"><span class="no">'+(x.on?S.tb.slice(0,i+1).filter(y=>y.on).length:'–')+'</span><label class="nm"><input type="checkbox" data-a="tg" data-i="'+i+'"'+(x.on?' checked':'')+'> '+CN[x.k]+'</label><button data-a="up" data-i="'+i+'" aria-label="Move '+CN[x.k]+' up"'+(i===0?' disabled':'')+'>↑</button><button data-a="dn" data-i="'+i+'" aria-label="Move '+CN[x.k]+' down"'+(i===S.tb.length-1?' disabled':'')+'>↓</button></li>').join('');
+}
+function extras(){
+  const has=S.fx.length>0;$('qe').hidden=!has;$('struct').hidden=!has;
+  if(!has) return;
+  ['qh','qa'].forEach(id=>{const p=$(id).value;$(id).innerHTML=S.teams.map(t=>'<option>'+esc(t)+'</option>').join('');
+    if(S.teams.includes(p))$(id).value=p;else if(id==='qa'&&S.teams.length>1)$(id).selectedIndex=1});
+  const n=S.teams.length,odd=n%2===1,slots=odd?n+1:n,rounds=slots-1;
+  $('struct').innerHTML=(odd?'<strong>'+n+' teams is odd, so a BYE slot is added ('+slots+' slots).</strong> ':'<strong>'+n+' teams: no BYE needed.</strong> ')
+    +'Circle method: the first slot stays fixed and the others rotate one step each round, so every team meets every other team once. That gives '+rounds+' round'+(rounds>1?'s':'')+' of '+slots/2+' pairing'+(slots/2>1?'s':'')
+    +(odd?'. The team paired with the BYE rests that round.':'.')+(S.fx.some(f=>f.round>rounds)?' Home and away doubles this to '+rounds*2+' rounds: the second leg swaps venues and its rounds are re-ordered to avoid back-to-back rematches.':'')+' Venue breaks (consecutive home or consecutive away games): '+S.brk+'.';
+}
+function rankTeams(teams,matches,order,pw){
+  const rows={};teams.forEach(t=>rows[t]={t,p:0,w:0,d:0,l:0,gf:0,ga:0,pts:0});
+  const played=matches.filter(f=>f.hs!==null);
+  played.forEach(f=>{const H=rows[f.home],A=rows[f.away];H.p++;A.p++;H.gf+=f.hs;H.ga+=f.as;A.gf+=f.as;A.ga+=f.hs;
+    if(f.hs>f.as){H.w++;A.l++;H.pts+=pw}else if(f.hs<f.as){A.w++;H.l++;A.pts+=pw}else{H.d++;A.d++;H.pts++;A.pts++}});
+  // head-to-head points using ONLY matches between members of `sub`
+  const h2h=(t,sub)=>{let p=0;played.forEach(f=>{if(!sub.includes(f.home)||!sub.includes(f.away)||(f.home!==t&&f.away!==t))return;
+    const my=f.home===t?f.hs:f.as,th=f.home===t?f.as:f.hs;p+=my>th?pw:my===th?1:0});return p};
+  const val=(c,t,sub)=>c==='h2h'?h2h(t,sub):c==='gd'?rows[t].gf-rows[t].ga:rows[t].gf;
+  // Apply criteria in order. When one splits the group, each still-tied block is re-ranked from the
+  // first criterion again, so head-to-head is recomputed among that smaller block only.
+  const split=sub=>{
+    if(sub.length<2) return sub.map(t=>({t,why:'',shared:false}));
+    for(const c of order){
+      const v=new Map(sub.map(t=>[t,val(c,t,sub)])),ds=[...new Set(v.values())].sort((a,b)=>b-a);
+      if(ds.length>1){const out=[];
+        ds.forEach((d,bi)=>{const part=split(sub.filter(t=>v.get(t)===d));
+          if(bi)part[0].why='Behind '+out[out.length-1].t+' on '+CN[c].toLowerCase()+(c==='h2h'?' among '+sub.join(', ')+' only':'');
+          out.push(...part)});
+        return out;}
+    }
+    return sub.map((t,i)=>({t,why:i?(order.length?'Level on all tie-breaks (shared rank)':'Level on points (no tie-breaks enabled)'):'',shared:i>0}));
+  };
+  const groups={};Object.values(rows).forEach(r=>(groups[r.pts]=groups[r.pts]||[]).push(r.t));
+  const out=[];
+  Object.keys(groups).map(Number).sort((a,b)=>b-a).forEach(pts=>{
+    split(groups[pts].slice().sort((a,b)=>a.localeCompare(b))).forEach(x=>out.push(Object.assign(rows[x.t],{why:x.why,shared:x.shared})));
+  });
+  let rank=0;out.forEach((r,i)=>{if(!(r.shared&&i>0))rank=i+1;r.rank=rank;r.tie=r.shared});
+  return out;
+}
+function standings(){return rankTeams(S.teams,S.fx,S.tb.filter(x=>x.on).map(x=>x.k),+$('win').value)}
+function render(){
+  renderTb();extras();renderChecks();renderAudit();
+  $('chips').innerHTML=S.teams.length?S.teams.map((t,i)=>'<span class="chip">'+esc(t)+'<button data-a="rm" data-i="'+i+'" aria-label="Remove '+esc(t)+'">×</button></span>').join(''):'<span class="empty">No teams yet.</span>';
+  const fx=$('fix');
+  if(!S.fx.length){fx.innerHTML='<p class="empty">No fixtures yet. Register at least 2 teams, then generate.</p>'}
+  else{
+    let h='',last=0;const total=Math.max(...S.fx.map(f=>f.round));
+    for(let r=1;r<=total;r++){
+      h+='<div class="rd">Round '+r+(S.byes[r]?' <span class="bye">· '+esc(S.byes[r])+' has a bye</span>':'')+'</div>';
+      S.fx.filter(f=>f.round===r).forEach(f=>{
+        const rec=f.hs!==null, lock=rec&&!S.edit[f.id], d=S.draft[f.id]||{};
+        const hv=rec&&!S.edit[f.id]?f.hs:(d.h!==undefined?d.h:rec?f.hs:''), av=rec&&!S.edit[f.id]?f.as:(d.a!==undefined?d.a:rec?f.as:'');
+        h+='<div class="fx"><span class="h">'+esc(f.home)+'</span><span class="row" style="flex-wrap:nowrap"><input class="sc" inputmode="numeric" data-id="'+f.id+'" data-s="h" value="'+hv+'" '+(lock?'disabled':'')+' aria-label="'+esc(f.home)+' score"> – <input class="sc" inputmode="numeric" data-id="'+f.id+'" data-s="a" value="'+av+'" '+(lock?'disabled':'')+' aria-label="'+esc(f.away)+' score"></span><span>'+esc(f.away)+'</span>'
+          +'<span class="st">'+(lock?'<span class="rec">Recorded</span> <button data-a="edit" data-id="'+f.id+'">Correct</button>':(rec?'<input type="text" class="why" data-id="'+f.id+'" data-s="why" value="'+esc(d.why||'')+'" placeholder="Reason for correction" aria-label="Reason for correction"> ':'')+'<button class="p" data-a="save" data-id="'+f.id+'">'+(rec?'Save correction':'Save result')+'</button>')+'</span></div>';
+      });
+      if(S.byes[r])h+='<div class="fx byerow"><span class="h">'+esc(S.byes[r])+'</span><span>v BYE</span><span></span><span class="st">Rests this round</span></div>';
+    }
+    fx.innerHTML=h;
+  }
+  const rows=standings();
+  if(!rows.length){$('tbl').innerHTML='<p class="empty">Standings appear once teams are registered.</p>';return}
+  $('tbl').innerHTML='<table><thead><tr><th>#</th><th class="n">Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>GD</th><th>Pts</th><th class="n">Ranking note</th></tr></thead><tbody>'
+   +rows.map(r=>'<tr class="'+(r.rank===1&&r.p>0?'lead':'')+'"><td class="rk">'+(r.tie?'=':'')+r.rank+'</td><td class="n">'+esc(r.t)+'</td><td>'+r.p+'</td><td>'+r.w+'</td><td>'+r.d+'</td><td>'+r.l+'</td><td>'+r.gf+'</td><td>'+r.ga+'</td><td>'+(r.gf-r.ga)+'</td><td class="pts">'+r.pts+'</td><td class="why">'+esc(r.why)+'</td></tr>').join('')+'</tbody></table>';
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-a]'); if(!b) return; const a=b.dataset.a;
+  if(a==='add'){const m=addTeam($('tn').value);say('m1',m);if(!m)$('tn').value='';}
+  else if(a==='rm'){if(S.fx.length){say('m1','Fixtures are generated. Reset to change the team list.')}else{S.teams.splice(+b.dataset.i,1);say('m1','')}}
+  else if(a==='demo'){S.teams=['Lions','Tigers','Eagles','Wolves','Falcons'];S.fx=[];S.byes={};S.edit={};S.draft={};S.audit=[];S.checks=[];S.brk=0;say('m1','Demo teams loaded (5 teams, so one team rests each round).',1)}
+  else if(a==='gen'){let m='';try{m=genFixtures($('dbl').checked)}catch(x){m=x.message}say('m2',m||'Fixtures generated: '+S.fx.length+' matches.',!m)}
+  else if(a==='chk'){if(!S.fx.length){say('m2','Generate fixtures first.')}else{S.checks=checkFixtures(S.fx,S.teams,S.byes,S.double);const ok=S.checks.filter(c=>c.ok).length;say('m2','Fixture checks re-run: '+ok+' of '+S.checks.length+' passed.',ok===S.checks.length)}}
+  else if(a==='selftest'){const t=runSelfTest(),el=$('selftest');el.hidden=false;
+    el.innerHTML='<strong>Self-test: '+(t.total-t.fails.length)+' of '+t.total+' checks passed</strong> <span class="bye">'+t.lists+' fixture lists (2 to 16 teams, single and home and away) plus 2 tie-break scenarios</span>'
+      +(t.fails.length?'<ul>'+t.fails.slice(0,8).map(f=>'<li class="fail">✗ '+esc(f)+'</li>').join('')+'</ul>':'<ul><li class="pass">✓ Each pair meets exactly once (twice for home and away), and no team plays twice in a round</li><li class="pass">✓ Byes, home and away balance and venue runs hold for every size</li><li class="pass">✓ Head-to-head is recomputed among the tied subset only</li></ul>')}
+  else if(a==='quick'){const h=$('qh').value,aw=$('qa').value,hs=$('qhs').value.trim(),sc=$('qas').value.trim();
+    const m=quickResult(h,aw,hs,sc);if(!m){$('qhs').value='';$('qas').value=''}
+    say('m2',m||'Result saved: '+h+' '+hs+' – '+sc+' '+aw+'.',!m)}
+  else if(a==='up'||a==='dn'){const i=+b.dataset.i,j=a==='up'?i-1:i+1;if(S.tb[j])[S.tb[i],S.tb[j]]=[S.tb[j],S.tb[i]]}
+  else if(a==='reset'){S.teams=[];S.fx=[];S.byes={};S.edit={};S.draft={};S.audit=[];S.checks=[];S.brk=0;$('selftest').hidden=true;say('m1','');say('m2','')}
+  else if(a==='edit'){S.edit[b.dataset.id]=1;say('m2','Editing a recorded result. Change the scores and save the correction.',1)}
+  else if(a==='save'){const id=b.dataset.id;const d=S.draft[id]||{};const f=S.fx.find(x=>x.id===id);
+    const q=k=>{const el=document.querySelector('input[data-id="'+id+'"][data-s="'+k+'"]');return el?el.value.trim():''};
+    const m=saveResult(id,q('h'),q('a'),q('why'));
+    if(m){S.draft[id]={h:q('h'),a:q('a'),why:q('why')}}
+    say('m2',m||'Result saved: '+f.home+' '+f.hs+' – '+f.as+' '+f.away+'.',!m)}
+  render();
+});
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.id){const d=S.draft[t.dataset.id]=S.draft[t.dataset.id]||{};d[t.dataset.s]=t.value}});
+$('tn').addEventListener('keydown',e=>{if(e.key==='Enter'){const m=addTeam($('tn').value);say('m1',m);if(!m)$('tn').value='';render()}});
+$('win').addEventListener('change',render);
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.a==='tg'){S.tb[+t.dataset.i].on=t.checked;render()}});
+render();
+</script>
+</body>
+</html>
