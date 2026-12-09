@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tournament Fixture and Score Manager</title>
+<meta name="claude:search" content="A college sports tournament manager. Register teams, generate a round-robin fixture list (handles odd team counts with byes), record scores, and see a live league table with wins, draws, losses, points and tie-breaks. Blocks duplicate and incomplete results. Similar to a league table or fixture planner.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#eef2f1;--panel:#fff;--ink:#14282b;--mute:#5d7074;--line:#cfdad8;--acc:#1f5fbf;--acc-ink:#fff;--hi:#f2c230;--bad:#b3261e;--ok:#1d7a46;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1b1d;--panel:#16282b;--ink:#e6efee;--mute:#92a8ab;--line:#2b4246;--acc:#6aa2ff;--acc-ink:#0b1a2e;--bad:#ff8a80;--ok:#6fd49a}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1b1d;--panel:#16282b;--ink:#e6efee;--mute:#92a8ab;--line:#2b4246;--acc:#6aa2ff;--acc-ink:#0b1a2e;--bad:#ff8a80;--ok:#6fd49a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 Barlow,system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:20px 16px 48px}
+h1,h2{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;margin:0;letter-spacing:.01em}
+h1{font-size:34px}h2{font-size:22px;margin-bottom:10px}
+.sub{color:var(--mute);margin:2px 0 18px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 10px}
+input[type=text]{flex:1;min-width:160px}
+input.sc{width:56px;text-align:center;padding:6px 4px}
+input:disabled{opacity:.6}
+button{font:600 14px Barlow,sans-serif;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;padding:7px 12px;cursor:pointer}
+button.p{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--hi);outline-offset:1px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.chip{border:1px solid var(--line);border-radius:999px;padding:3px 6px 3px 12px;display:inline-flex;gap:4px;align-items:center}
+.chip button{border:0;padding:0 6px;background:none;color:var(--mute);font-size:16px}
+.msg{margin-top:10px;padding:8px 12px;border-radius:6px;border-left:4px solid var(--bad);background:var(--bg);color:var(--bad)}
+.msg.ok{border-color:var(--ok);color:var(--ok)}
+.msg:empty{display:none}
+.rd{margin:14px 0 6px;font:700 17px "Barlow Condensed",sans-serif;color:var(--mute)}
+.fx{display:grid;grid-template-columns:1fr auto 1fr auto;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
+.fx .h{text-align:right}.fx .st{font-size:13px;min-width:120px}
+.rec{color:var(--ok)}.bye{color:var(--mute);font-size:13px}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:640px}
+th,td{padding:7px 8px;text-align:center;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--mute);font-size:13px}
+td.n,th.n{text-align:left}
+td.rk{font:700 18px "Barlow Condensed",sans-serif;width:44px}
+tr.lead td{background:color-mix(in srgb,var(--hi) 22%,transparent)}
+td.pts{font-weight:700}.why{font-size:12px;color:var(--mute);text-align:left}
+.empty{color:var(--mute)}
+.tb{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.tb li{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+.tb li.off{opacity:.55}
+.tb .no{font:700 18px "Barlow Condensed",sans-serif;width:22px}
+.tb .nm{flex:1}.tb button{padding:2px 9px}.tb button:disabled{opacity:.35;cursor:default}
+.flow{margin:10px 0 0;font-weight:600}
+.struct{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 12px;margin-top:10px;font-size:13px;color:var(--mute)}
+.struct strong{color:var(--ink)}
+.fx.byerow{opacity:.75}.fx.byerow .st{color:var(--mute)}
+.qe{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+@media(max-width:560px){.fx{grid-template-columns:1fr auto 1fr}.fx .st{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<main>
+<h1>Tournament fixtures and standings</h1>
+<p class="sub">Add teams, generate the round-robin, enter scores, and the table ranks itself.</p>
+
+<section>
+<h2>1. Teams</h2>
+<div class="row"><input type="text" id="tn" placeholder="Team name" maxlength="30" aria-label="Team name"><button class="p" data-a="add">Add team</button><button data-a="demo">Load demo (5 teams)</button></div>
+<div class="chips" id="chips"></div>
+<div class="msg" id="m1" role="alert"></div>
+</section>
+
+<section>
+<h2>2. Fixtures and results</h2>
+<div class="row">
+<label><input type="checkbox" id="dbl"> Home and away (double round-robin)</label>
+<button class="p" data-a="gen">Generate fixtures</button><button data-a="reset">Reset all</button>
+</div>
+<div class="msg" id="m2" role="alert"></div>
+<div class="struct" id="struct" hidden></div>
+<div class="qe" id="qe" hidden><strong>Quick entry by teams</strong>
+<div class="row" style="margin-top:6px"><select id="qh" aria-label="Home team"></select><input class="sc" id="qhs" inputmode="numeric" aria-label="Home score"> – <input class="sc" id="qas" inputmode="numeric" aria-label="Away score"><select id="qa" aria-label="Away team"></select><button class="p" data-a="quick">Record result</button></div></div>
+<div id="fix"><p class="empty">No fixtures yet. Register at least 2 teams, then generate.</p></div>
+</section>
+
+<section>
+<h2>3. Standings</h2>
+<div class="row"><label for="win">Points for a win</label><select id="win"><option>3</option><option>2</option></select></div>
+<p class="flow" id="flow"></p>
+<ol class="tb" id="tbo" aria-label="Tie-break order, highest priority first"></ol>
+<div class="tw" id="tbl"></div>
+<p class="sub" style="margin:10px 0 0">Draw = 1 point, loss = 0. Tick a tie-break to use it and use the arrows to change its priority. Teams level on every enabled criterion share a rank (shown with =). Head-to-head uses only the matches among the teams tied on points.</p>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const S={teams:[],fx:[],byes:{},edit:{},draft:{},tb:[{k:'h2h',on:true},{k:'gd',on:true},{k:'gf',on:true}]};
+const CN={h2h:'Head-to-head',gd:'Goal difference',gf:'Goals scored'};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const say=(id,t,ok)=>{const e=$(id);e.textContent=t||'';e.className='msg'+(ok?' ok':'')};
+const norm=s=>s.trim().replace(/\s+/g,' ');
+
+function addTeam(raw){
+  const n=norm(raw);
+  if(!n) return 'Enter a team name.';
+  if(S.teams.some(t=>t.toLowerCase()===n.toLowerCase())) return '“'+n+'” is already registered. Team names must be unique.';
+  if(S.fx.length) return 'Fixtures are already generated. Reset to change the team list.';
+  S.teams.push(n);return '';
+}
+function genFixtures(double){
+  if(S.teams.length<2) return 'Register at least 2 teams first.';
+  const list=S.teams.slice(); if(list.length%2) list.push(null); // null = bye
+  const n=list.length, rounds=n-1, fx=[], byes={};
+  for(let r=1;r<=rounds;r++){
+    for(let i=0;i<n/2;i++){
+      const a=list[i], b=list[n-1-i];
+      if(a&&b){ if(a===b) throw new Error('A team cannot play itself');
+        fx.push({id:'r'+r+'-'+i,round:r,home:r%2?a:b,away:r%2?b:a,hs:null,as:null}); }
+      else byes[r]=a||b;
+    }
+    list.splice(1,0,list.pop());
+  }
+  if(double){ const first=fx.slice(); first.forEach(f=>fx.push({id:'s'+f.id,round:f.round+rounds,home:f.away,away:f.home,hs:null,as:null}));
+    Object.keys(byes).forEach(r=>byes[+r+rounds]=byes[r]); }
+  S.fx=fx;S.byes=byes;S.edit={};S.draft={};return '';
+}
+function saveResult(id,h,a){
+  const f=S.fx.find(x=>x.id===id);
+  if(!f) return 'No such fixture. Scores can only be entered for matches in the fixture list.';
+  if(!S.teams.includes(f.home)||!S.teams.includes(f.away)) return 'No such fixture. One of these teams is not registered.';
+  if(f.home===f.away) return 'A team cannot play itself.';
+  if(f.hs!==null && !S.edit[id]) return 'A result for this match is already recorded. Use Correct to change it.';
+  if(h===''&&a==='') return 'Enter both scores before saving.';
+  if(h===''||a==='') return 'Incomplete result: enter a score for both teams.';
+  if(!/^\d+$/.test(h)||!/^\d+$/.test(a)) return 'Scores must be whole numbers, 0 or higher.';
+  f.hs=+h;f.as=+a;delete S.edit[id];delete S.draft[id];return '';
+}
+function quickResult(h,a,hs,sc){
+  if(!S.fx.length) return 'Generate fixtures first. There are no matches to record a score for.';
+  if(!h||!a) return 'Pick both teams.';
+  if(h===a) return 'A team cannot play itself.';
+  const f=S.fx.find(x=>x.home===h&&x.away===a);
+  if(!f){const r=S.fx.find(x=>x.home===a&&x.away===h);
+    return 'No such fixture: '+h+' v '+a+' is not in the fixture list.'+(r?' It is listed as '+a+' v '+h+' (round '+r.round+').':'');}
+  return saveResult(f.id,hs,sc);
+}
+function renderTb(){
+  const on=S.tb.filter(x=>x.on);
+  $('flow').textContent='Ranking order: Points'+on.map(x=>' → '+CN[x.k]).join('')+(on.length?'':' (no tie-breaks, so equal points share a rank)');
+  $('tbo').innerHTML=S.tb.map((x,i)=>'<li class="'+(x.on?'':'off')+'"><span class="no">'+(x.on?S.tb.slice(0,i+1).filter(y=>y.on).length:'–')+'</span><label class="nm"><input type="checkbox" data-a="tg" data-i="'+i+'"'+(x.on?' checked':'')+'> '+CN[x.k]+'</label><button data-a="up" data-i="'+i+'" aria-label="Move '+CN[x.k]+' up"'+(i===0?' disabled':'')+'>↑</button><button data-a="dn" data-i="'+i+'" aria-label="Move '+CN[x.k]+' down"'+(i===S.tb.length-1?' disabled':'')+'>↓</button></li>').join('');
+}
+function extras(){
+  const has=S.fx.length>0;$('qe').hidden=!has;$('struct').hidden=!has;
+  if(!has) return;
+  ['qh','qa'].forEach(id=>{const p=$(id).value;$(id).innerHTML=S.teams.map(t=>'<option>'+esc(t)+'</option>').join('');
+    if(S.teams.includes(p))$(id).value=p;else if(id==='qa'&&S.teams.length>1)$(id).selectedIndex=1});
+  const n=S.teams.length,odd=n%2===1,slots=odd?n+1:n,rounds=slots-1;
+  $('struct').innerHTML=(odd?'<strong>'+n+' teams is odd, so a BYE slot is added ('+slots+' slots).</strong> ':'<strong>'+n+' teams: no BYE needed.</strong> ')
+    +'Circle method: the first slot stays fixed and the others rotate one step each round, so every team meets every other team once. That gives '+rounds+' round'+(rounds>1?'s':'')+' of '+slots/2+' pairing'+(slots/2>1?'s':'')
+    +(odd?'. The team paired with the BYE rests that round.':'.')+(S.fx.some(f=>f.round>rounds)?' Home and away doubles this to '+rounds*2+' rounds.':'');
+}
+function standings(){
+  const pw=+$('win').value, T={};
+  S.teams.forEach(t=>T[t]={t,p:0,w:0,d:0,l:0,gf:0,ga:0,pts:0});
+  const done=S.fx.filter(f=>f.hs!==null);
+  done.forEach(f=>{const H=T[f.home],A=T[f.away];H.p++;A.p++;H.gf+=f.hs;H.ga+=f.as;A.gf+=f.as;A.ga+=f.hs;
+    if(f.hs>f.as){H.w++;A.l++;H.pts+=pw}else if(f.hs<f.as){A.w++;H.l++;A.pts+=pw}else{H.d++;A.d++;H.pts++;A.pts++}});
+  const rows=Object.values(T), groups={};
+  rows.forEach(r=>(groups[r.pts]=groups[r.pts]||[]).push(r));
+  const crit={
+    h2h:{n:'head-to-head',f:(r,g)=>{let p=0;done.forEach(f=>{if(!g.includes(f.home)||!g.includes(f.away)||(f.home!==r.t&&f.away!==r.t))return;
+      const my=f.home===r.t?f.hs:f.as,th=f.home===r.t?f.as:f.hs;p+=my>th?pw:my===th?1:0});return p}},
+    gd:{n:'goal difference',f:r=>r.gf-r.ga}, gf:{n:'goals scored',f:r=>r.gf}};
+  const order=S.tb.filter(x=>x.on).map(x=>x.k);
+  const out=[];
+  Object.keys(groups).map(Number).sort((a,b)=>b-a).forEach(pts=>{
+    const g=groups[pts], names=g.map(r=>r.t);
+    g.forEach(r=>r.key=g.length>1?order.map(k=>crit[k].f(r,names)):[]);
+    g.sort((a,b)=>{for(let i=0;i<a.key.length;i++){if(a.key[i]!==b.key[i])return b.key[i]-a.key[i]}return a.t.localeCompare(b.t)});
+    g.forEach((r,i)=>{r.why='';if(g.length>1&&i>0){const p=g[i-1];const d=r.key.findIndex((v,j)=>v!==p.key[j]);
+      r.why=d<0?(order.length?'Level on all tie-breaks (shared rank)':'Level on points (no tie-breaks enabled)'):'Behind '+p.t+' on '+crit[order[d]].n;r.shared=d<0}
+      out.push(r)});
+  });
+  let rank=0;out.forEach((r,i)=>{if(!(r.shared&&i>0))rank=i+1;r.rank=rank;r.tie=r.shared});
+  return out;
+}
+function render(){
+  renderTb();extras();
+  $('chips').innerHTML=S.teams.length?S.teams.map((t,i)=>'<span class="chip">'+esc(t)+'<button data-a="rm" data-i="'+i+'" aria-label="Remove '+esc(t)+'">×</button></span>').join(''):'<span class="empty">No teams yet.</span>';
+  const fx=$('fix');
+  if(!S.fx.length){fx.innerHTML='<p class="empty">No fixtures yet. Register at least 2 teams, then generate.</p>'}
+  else{
+    let h='',last=0;const total=Math.max(...S.fx.map(f=>f.round));
+    for(let r=1;r<=total;r++){
+      h+='<div class="rd">Round '+r+(S.byes[r]?' <span class="bye">· '+esc(S.byes[r])+' has a bye</span>':'')+'</div>';
+      S.fx.filter(f=>f.round===r).forEach(f=>{
+        const rec=f.hs!==null, lock=rec&&!S.edit[f.id], d=S.draft[f.id]||{};
+        const hv=rec&&!S.edit[f.id]?f.hs:(d.h!==undefined?d.h:rec?f.hs:''), av=rec&&!S.edit[f.id]?f.as:(d.a!==undefined?d.a:rec?f.as:'');
+        h+='<div class="fx"><span class="h">'+esc(f.home)+'</span><span class="row" style="flex-wrap:nowrap"><input class="sc" inputmode="numeric" data-id="'+f.id+'" data-s="h" value="'+hv+'" '+(lock?'disabled':'')+' aria-label="'+esc(f.home)+' score"> – <input class="sc" inputmode="numeric" data-id="'+f.id+'" data-s="a" value="'+av+'" '+(lock?'disabled':'')+' aria-label="'+esc(f.away)+' score"></span><span>'+esc(f.away)+'</span>'
+          +'<span class="st">'+(lock?'<span class="rec">Recorded</span> <button data-a="edit" data-id="'+f.id+'">Correct</button>':'<button class="p" data-a="save" data-id="'+f.id+'">'+(rec?'Save correction':'Save result')+'</button>')+'</span></div>';
+      });
+      if(S.byes[r])h+='<div class="fx byerow"><span class="h">'+esc(S.byes[r])+'</span><span>v BYE</span><span></span><span class="st">Rests this round</span></div>';
+    }
+    fx.innerHTML=h;
+  }
+  const rows=standings();
+  if(!rows.length){$('tbl').innerHTML='<p class="empty">Standings appear once teams are registered.</p>';return}
+  $('tbl').innerHTML='<table><thead><tr><th>#</th><th class="n">Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>GD</th><th>Pts</th><th class="n">Ranking note</th></tr></thead><tbody>'
+   +rows.map(r=>'<tr class="'+(r.rank===1&&r.p>0?'lead':'')+'"><td class="rk">'+(r.tie?'=':'')+r.rank+'</td><td class="n">'+esc(r.t)+'</td><td>'+r.p+'</td><td>'+r.w+'</td><td>'+r.d+'</td><td>'+r.l+'</td><td>'+r.gf+'</td><td>'+r.ga+'</td><td>'+(r.gf-r.ga)+'</td><td class="pts">'+r.pts+'</td><td class="why">'+esc(r.why)+'</td></tr>').join('')+'</tbody></table>';
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-a]'); if(!b) return; const a=b.dataset.a;
+  if(a==='add'){const m=addTeam($('tn').value);say('m1',m);if(!m)$('tn').value='';}
+  else if(a==='rm'){if(S.fx.length){say('m1','Fixtures are generated. Reset to change the team list.')}else{S.teams.splice(+b.dataset.i,1);say('m1','')}}
+  else if(a==='demo'){S.teams=['Lions','Tigers','Eagles','Wolves','Falcons'];S.fx=[];S.byes={};say('m1','Demo teams loaded (5 teams, so one team rests each round).',1)}
+  else if(a==='gen'){let m='';try{m=genFixtures($('dbl').checked)}catch(x){m=x.message}say('m2',m||'Fixtures generated: '+S.fx.length+' matches.',!m)}
+  else if(a==='quick'){const h=$('qh').value,aw=$('qa').value,hs=$('qhs').value.trim(),sc=$('qas').value.trim();
+    const m=quickResult(h,aw,hs,sc);if(!m){$('qhs').value='';$('qas').value=''}
+    say('m2',m||'Result saved: '+h+' '+hs+' – '+sc+' '+aw+'.',!m)}
+  else if(a==='up'||a==='dn'){const i=+b.dataset.i,j=a==='up'?i-1:i+1;if(S.tb[j])[S.tb[i],S.tb[j]]=[S.tb[j],S.tb[i]]}
+  else if(a==='reset'){S.teams=[];S.fx=[];S.byes={};S.edit={};S.draft={};say('m1','');say('m2','')}
+  else if(a==='edit'){S.edit[b.dataset.id]=1;say('m2','Editing a recorded result. Change the scores and save the correction.',1)}
+  else if(a==='save'){const id=b.dataset.id;const d=S.draft[id]||{};const f=S.fx.find(x=>x.id===id);
+    const q=k=>{const el=document.querySelector('input[data-id="'+id+'"][data-s="'+k+'"]');return el?el.value.trim():''};
+    const m=saveResult(id,q('h'),q('a'));
+    if(m){S.draft[id]={h:q('h'),a:q('a')}}
+    say('m2',m||'Result saved: '+f.home+' '+f.hs+' – '+f.as+' '+f.away+'.',!m)}
+  render();
+});
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.id){const d=S.draft[t.dataset.id]=S.draft[t.dataset.id]||{};d[t.dataset.s]=t.value}});
+$('tn').addEventListener('keydown',e=>{if(e.key==='Enter'){const m=addTeam($('tn').value);say('m1',m);if(!m)$('tn').value='';render()}});
+$('win').addEventListener('change',render);
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.a==='tg'){S.tb[+t.dataset.i].on=t.checked;render()}});
+render();
+</script>
+</body>
+</html>
